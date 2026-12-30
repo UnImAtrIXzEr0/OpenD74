@@ -75,6 +75,8 @@ dmr/test/p25_tx_test
 dmr/test/digi_test
 dmr/test/mmdvm_com_test
 dmr/test/mmdvm_com.inc
+dmr/test/p25_check.*
+dmr/test/xohost/
 dmr/test/hook_sim_asan
 dmr/test/*.dSYM/
 dmr/test/c2host/

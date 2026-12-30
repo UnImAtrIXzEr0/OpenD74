@@ -65,7 +65,20 @@ ambe_file: ambe_file.c
 clean:
 	rm -rf hook_sim voc_compare dmr_test ambe_file ambe_params dmr_tx_test mmdvm_check stub ysf_tx_test ysf_mmdvm_check \
 	    p25_test p25_tx_test imbe_test imbe_enc_test
-.PHONY: all clean
+# everything that checks itself and needs neither recordings nor reference clones
+CHECKS := mmdvm_com_test digi_test ysf_tx_test nxdn_tx_test m17_tx_test imbe_test imbe_enc_test p25_tx_test p25_test
+check: $(CHECKS)
+	./mmdvm_com_test
+	./digi_test
+	./ysf_tx_test
+	./nxdn_tx_test
+	./m17_tx_test
+	./imbe_test
+	./imbe_enc_test
+	./p25_tx_test p25_check.wav p25_check.bin p25_check.dib
+	./p25_test p25_check.wav p25_check.bin
+	rm -f p25_check.*
+.PHONY: all check clean
 # CAT / MMDVM splitter of the ARM firmware (mmdvm_com, cut out of dmr/arm/mmdvm.c)
 mmdvm_com.inc: ../arm/mmdvm.c
 	sed -n '/^static int cat_char/,/^}/p; /^static int frame_start/,/^}/p; /^void mmdvm_com/,/^}/p' $< > $@

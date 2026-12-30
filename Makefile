@@ -5,6 +5,7 @@
 #   make arm DEBUG_CAT=1  -> with the developer CAT commands (write memory, keys, SD files; also over Bluetooth). Never
 #                     make a patch file for others from that image.
 #   make patch     -> firmware/opend74.patch from those two images (what install.py uses; no Kenwood code inside)
+#   make check     -> host tests (no radio, no Kenwood files needed)
 #   make editor    -> codeplug editor at http://127.0.0.1:7474 (editor/)
 #   make flash-dsp PORT=/dev/cu.usbmodemXXXX   (radio in programming mode: PTT + 1 at power-on)
 #   make flash-arm PORT=/dev/cu.usbmodemXXXX
@@ -48,6 +49,10 @@ flash-arm:
 patch:
 	$(PY) tools/od74patch.py make re/v111 $(FW_IMAGE) $(DSP_IMAGE) firmware/opend74.patch
 
+check:
+	$(MAKE) -C dmr/test check
+	$(PY) editor/test_codeplug.py
+
 editor:
 	$(PY) editor/editor.py
 
@@ -55,4 +60,4 @@ clean:
 	$(MAKE) -C dmr/dsp clean
 	$(MAKE) -C dmr/arm clean
 
-.PHONY: all dsp arm flash-dsp flash-arm patch editor clean
+.PHONY: all dsp arm flash-dsp flash-arm patch check editor clean
