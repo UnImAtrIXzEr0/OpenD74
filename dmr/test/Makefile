@@ -2,11 +2,24 @@
 #   make && ./hook_sim in48k.wav usb.wav spk.wav B     (full DSP hook simulation)
 #        ./dmr_test in48k.wav out8k.wav [-v]           (receiver + stock mbelib)
 #        ./voc_compare frames.bin out.wav              (oscillator synth vs mbelib)
+comma  := ,
 CC     ?= /usr/bin/clang
-CFLAGS := -O2 -Wall -Wno-unused-variable -Wno-unused-but-set-variable
+# drop unreferenced functions at link time: Apple's linker and GNU ld spell it differently
+DEADSTRIP := $(if $(filter Darwin,$(shell uname -s)),-Wl$(comma)-dead_strip,-Wl$(comma)--gc-sections)
+CFLAGS := -O2 -Wall -Wno-unused-variable -Wno-unused-but-set-variable -ffunction-sections $(DEADSTRIP)
 V      := ../vocoder
-VOC    := $(V)/voc.c $(V)/mbelib.c $(V)/ambe3600x2450.c $(V)/ecc.c $(V)/mini_libc.c $(V)/imbe.c $(V)/imbe_enc.c
+VOC    := $(V)/voc.c $(V)/agc.c $(V)/mbelib.c $(V)/ambe3600x2450.c $(V)/ecc.c $(V)/mini_libc.c $(V)/imbe.c $(V)/imbe_enc.c
 MBE    := ../../ref/mbelib_src
+# AMBE+2 (receive decoder and D-STAR -> AMBE+2 transcoder) on xombe, as on the radio: one relocatable object
+XO     := $(V)/xombe
+XO_SRC := $(wildcard $(XO)/src/*/*.c)
+xombe_host.o: $(XO_SRC) $(wildcard $(XO)/src/*.h $(XO)/src/*/*.h $(XO)/include/*.h)
+	rm -rf xohost && mkdir -p xohost
+	for f in $(XO_SRC); do $(CC) -O2 -std=c99 -w -I$(XO)/include -I$(XO)/src -c $$f \
+	    -o xohost/$$(echo $$f | sed 's|.*/src/||; s|/|_|').o || exit 1; done
+	ld -r -o $@ xohost/*.o
+VOC    += xombe_host.o
+CFLAGS += -I$(XO)/include
 all: hook_sim voc_compare ambe_params dmr_tx_test ysf_tx_test p25_test p25_tx_test imbe_test imbe_enc_test
 C2HOST_SRC = $(addprefix ../codec2/,codec2.c quantise.c lsp.c interp.c phase.c sine.c nlp.c postfilter.c lpc.c kiss_fft.c \
              kiss_fftr.c codec2_fft.c codebookd.c pack.c c2s.c)
@@ -17,7 +30,7 @@ c2host.stamp: $(C2HOST_SRC)
 	touch $@
 hook_sim: hook_sim.c ../dsp/hook.c ../dmr_rx.c ../dmr_tx.c ../ysf_rx.c ../golay24.c ../ysf_tx.c ../nxdn_rx.c ../nxdn_tx.c ../k5.c \
           ../pocsag_rx.c ../m17_rx.c ../m17_tx.c ../m17.c ../p25_rx.c ../p25_tx.c $(VOC) c2host.stamp
-	$(CC) $(CFLAGS) -DHOST -I../codec2 -o $@ $(filter %.c,$^) c2host/*.o -lm -Wl,-dead_strip
+	$(CC) $(CFLAGS) -DHOST -I../codec2 -o $@ $(filter %.c %.o,$^) c2host/*.o -lm $(DEADSTRIP)
 # P25 receiver vs tools/p25_gen.py:  ./p25_test in48k.wav truth.bin [-i]
 p25_test: p25_test.c ../p25_rx.c ../dmr_rx.c $(VOC)
 	$(CC) $(CFLAGS) -DHOST -o $@ $^ -lm
@@ -50,11 +63,29 @@ dmr_test: dmr_test.c ../dmr_rx.c
 ambe_file: ambe_file.c
 	$(CC) $(CFLAGS) -I$(MBE) -o $@ $^ $(MBE)/mbelib.c $(MBE)/ambe3600x2450.c $(MBE)/ambe3600x2400.c $(MBE)/ecc.c $(MBE)/imbe7200x4400.c $(MBE)/imbe7100x4400.c -lm
 clean:
-	rm -rf hook_sim voc_compare dmr_test ambe_file ambe_params dmr_tx_test mmdvm_check stub ysf_tx_test ysf_mmdvm_check \
+	rm -rf $(CHECKS) mmdvm_com.inc p25_check.* hook_sim voc_compare dmr_test ambe_file ambe_params dmr_tx_test mmdvm_check stub ysf_tx_test ysf_mmdvm_check \
 	    p25_test p25_tx_test imbe_test imbe_enc_test
-.PHONY: all clean
+# everything that checks itself and needs neither recordings nor reference clones
+CHECKS := mmdvm_com_test digi_test ysf_tx_test nxdn_tx_test m17_tx_test imbe_test imbe_enc_test p25_tx_test p25_test
+check: $(CHECKS)
+	./mmdvm_com_test
+	./digi_test
+	./ysf_tx_test
+	./nxdn_tx_test
+	./m17_tx_test
+	./imbe_test
+	./imbe_enc_test
+	./p25_tx_test p25_check.wav p25_check.bin p25_check.dib
+	./p25_test p25_check.wav p25_check.bin
+	rm -f p25_check.*
+.PHONY: all check clean
+# CAT / MMDVM splitter of the ARM firmware (mmdvm_com, cut out of dmr/arm/mmdvm.c)
+mmdvm_com.inc: ../arm/mmdvm.c
+	sed -n '/^static int cat_char/,/^}/p; /^static int frame_start/,/^}/p; /^void mmdvm_com/,/^}/p' $< > $@
+mmdvm_com_test: mmdvm_com_test.c mmdvm_com.inc
+	$(CC) -O1 -Wall -fsanitize=address,undefined -I. -o $@ $<
 # YSF TX encoder/modulator round trip through dmr_rx + ysf_rx:  ./ysf_tx_test [frames.bin [baseband.wav]]
-ysf_tx_test: ysf_tx_test.c ../ysf_tx.c ../ysf_rx.c ../golay24.c ../dmr_rx.c
+ysf_tx_test: ysf_tx_test.c ../ysf_tx.c ../ysf_rx.c ../golay24.c ../dmr_rx.c ../vocoder/imbe.c ../vocoder/mbelib.c ../vocoder/ecc.c
 	$(CC) $(CFLAGS) -DHOST -o $@ $^ -lm
 # frames from ysf_tx_test decoded by MMDVMHost's own YSF classes
 ysf_mmdvm_check: ysf_mmdvm_check.cpp
@@ -83,22 +114,22 @@ m17_ref_check: m17_ref_check.c ../m17_tx.c ../m17.c ../k5.c ../golay24.c
 	    $(LM17)/math/*.c $(LM17)/phy/*.c $(LM17)/decode/*.c) -lm
 # M17 TX encoder/modulator round trip through dmr_rx (+ YSF sharing the front end) + m17_rx:
 #   ./m17_tx_test [-n noise] [-i] [-late s] [-z s] [baseband.wav]
-m17_tx_test: m17_tx_test.c ../m17_tx.c ../m17_rx.c ../m17.c ../k5.c ../dmr_rx.c ../ysf_rx.c ../golay24.c
+m17_tx_test: m17_tx_test.c ../m17_tx.c ../m17_rx.c ../m17.c ../k5.c ../dmr_rx.c ../ysf_rx.c ../golay24.c ../vocoder/imbe.c ../vocoder/mbelib.c ../vocoder/ecc.c
 	$(CC) $(CFLAGS) -DHOST -o $@ $^ -lm
 # Codec2 3200 (vendored subset dmr/codec2, LGPL-2.1): reference round trip with host libm
 C2SRC := $(addprefix ../codec2/,codec2.c quantise.c lsp.c interp.c phase.c sine.c nlp.c postfilter.c lpc.c kiss_fft.c \
          kiss_fftr.c codec2_fft.c codebookd.c pack.c)
 C2DEF := -DCODEC2_MODE_EN_DEFAULT=0 -DCODEC2_MODE_3200_EN=1
 c2_ref: c2_ref.c $(C2SRC)
-	$(CC) -O2 -w $(C2DEF) -I../codec2 -ffunction-sections -fdata-sections -o $@ $^ -lm -Wl,-dead_strip
+	$(CC) -O2 -w $(C2DEF) -I../codec2 -ffunction-sections -fdata-sections -o $@ $^ -lm $(DEADSTRIP)
 # staged Codec2 decoder (dmr/codec2/c2s.c) vs codec2_decode, + 48 kHz staged output
 c2s_test: c2s_test.c ../codec2/c2s.c $(C2SRC)
-	$(CC) -O2 -w $(C2DEF) -I../codec2 -ffunction-sections -fdata-sections -o $@ $^ -lm -Wl,-dead_strip
-# same, built like the DSP: Codec2 + c2s compiled with the freestanding math shims (vocoder/xcode/xc_sys +
+	$(CC) -O2 -w $(C2DEF) -I../codec2 -ffunction-sections -fdata-sections -o $@ $^ -lm $(DEADSTRIP)
+# same, built like the DSP: Codec2 + c2s compiled with the freestanding math shims (vocoder/dsp_sys +
 # mini_libc) and the static arena; the test harness itself is a normal host program
 C2DSP_SRC := $(C2SRC) ../codec2/c2s.c ../codec2/c2_alloc.c ../vocoder/mini_libc.c
 c2s_test_dsp: c2s_test.c $(C2DSP_SRC)
 	rm -rf c2dsp && mkdir -p c2dsp
 	for f in $(C2DSP_SRC); do $(CC) -O2 -w $(C2DEF) -D__EMBEDDED__ -DC2_ARENA_BYTES=98304 -I../codec2/c2_sys -I../codec2 -I../vocoder \
 	    -ffunction-sections -fdata-sections -c $$f -o c2dsp/$$(basename $$f .c).o || exit 1; done
-	$(CC) -O2 -w -I../codec2 -o $@ c2s_test.c c2dsp/*.o -Wl,-dead_strip -lm
+	$(CC) -O2 -w -I../codec2 -o $@ c2s_test.c c2dsp/*.o $(DEADSTRIP) -lm

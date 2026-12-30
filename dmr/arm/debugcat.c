@@ -6,7 +6,12 @@
  * CAT_N (patch words in the Makefile; see re/cat_dispatch_notes.md). Handlers run in the App task:
  * keep them short, no big stack buffers.
  *
- *   ZV                 -> "ZV DBG<version>"
+ * A normal build has only ZV and ZR, and ZR reads only the firmware header (0xC0000000, 256 bytes) and the settings
+ * copy (0xC0C00000, 0x50000 bytes): install.py and the codeplug editor need them. They change nothing.
+ * Everything else (writing memory, keys, files on the SD card, screenshots, fake calls) works over Bluetooth as well as
+ * USB and needs   make arm DEBUG_CAT=1
+ *
+ *   ZV                 -> "ZV DBG<version>" (normal build: "ZV RO<version>")
  *   ZR aaaaaaaa,n      read n (hex, 1..100) bytes at hex address a -> "ZR <2n hex digits>"
  *   ZW aaaaaaaa,hh..   write bytes (hex pairs, up to 32) at a -> "ZW"
  *   ZS                 snapshot the 240x180 RGB565 framebuffer, then send
@@ -48,8 +53,14 @@ struct cat_ent { cat_fn fn; char nm[2]; unsigned short z; };
 #define FB_BYTES  (240u * 180u * 2u)
 #define DBG_VERSION "5"
 
+#ifndef DEBUG_CAT
+#define DEBUG_CAT 0
+#endif
+
+#if DEBUG_CAT
 static uint8_t snap[FB_BYTES];
 static int snap_ok;
+#endif
 static char out[520];
 
 static const char hx[] = "0123456789ABCDEF";
@@ -71,6 +82,7 @@ static int gethex(const char **p, const char *end, uint32_t *v)
     return n;
 }
 
+#if DEBUG_CAT
 static int getdec(const char **p, const char *end, uint32_t *v)
 {
     int n = 0;
@@ -79,6 +91,8 @@ static int getdec(const char **p, const char *end, uint32_t *v)
     return n;
 }
 
+#endif
+
 static void hexdump_reply(const char *nm, const volatile uint8_t *a, unsigned n)
 {
     unsigned i;
@@ -86,6 +100,7 @@ static void hexdump_reply(const char *nm, const volatile uint8_t *a, unsigned n)
     cat_reply(nm, out, 2 * n);
 }
 
+#if DEBUG_CAT
 #define KEY_POST  ((void (*)(uint32_t key, uint32_t release))0xc00c24c5u)   /* keypad matrix keys 00-15 */
 #define MICPF_POST ((void (*)(uint32_t key, uint32_t press))0xc00c2505u)   /* mic PF keys 16-18 */
 #define DIAL_POST ((void (*)(uint32_t dir, uint32_t n))0xc0031943u)        /* as stock UP/DW */
@@ -113,10 +128,17 @@ static void ze(char *l, unsigned short len, unsigned char *st)
     cat_reply("ZE", 0, 0);
 }
 
+#endif  /* DEBUG_CAT */
+
+#if DEBUG_CAT
+#define ZV_TEXT "DBG" DBG_VERSION
+#else
+#define ZV_TEXT "RO" DBG_VERSION
+#endif
 static void zv(char *l, unsigned short len, unsigned char *st)
 {
     (void)l; (void)len;
-    cat_reply("ZV", "DBG" DBG_VERSION, 3 + sizeof DBG_VERSION - 1);
+    cat_reply("ZV", ZV_TEXT, sizeof ZV_TEXT - 1);
     *st = 2;
 }
 
@@ -127,9 +149,15 @@ static void zr(char *l, unsigned short len, unsigned char *st)
     *st = 2;
     if (len < 6 || l[2] != ' ' || !gethex(&p, end, &a) || p >= end || *p++ != ',' || !gethex(&p, end, &n) || p != end) { cat_q(); return; }
     if (n == 0 || n > 0x100 || 2 * n > sizeof out) { cat_n(); return; }
+#if !DEBUG_CAT
+    /* only the firmware header (version) and the settings copy: reading a device register can have effects, a hole in
+       the memory map stops the radio, and the rest of the RAM is nobody's business */
+    if (!(a >= 0xC0000000u && a <= 0xC0000100u - n) && !(a >= 0xC0C00000u && a <= 0xC0C50000u - n)) { cat_n(); return; }
+#endif
     hexdump_reply("ZR", (const volatile uint8_t *)a, n);
 }
 
+#if DEBUG_CAT
 static void zw(char *l, unsigned short len, unsigned char *st)
 {
     const char *p = l + 3, *end = l + len - 1;
@@ -444,11 +472,14 @@ static void zc(char *l, unsigned short len, unsigned char *st)
     cat_reply("ZC", b, (unsigned)(put_u(b, up_pos) - b));
 }
 
-#define CAT_N 70
+#endif  /* DEBUG_CAT */
+
+#define CAT_N (DEBUG_CAT ? 70 : 55)             /* the Makefile patches the same number into both dispatchers */
 __attribute__((used, aligned(4))) const struct cat_ent cat_table[CAT_N] = {
 #include "cat_stock.h"
     { zv, { 'Z', 'V' }, 0 },
     { zr, { 'Z', 'R' }, 0 },
+#if DEBUG_CAT
     { zw, { 'Z', 'W' }, 0 },
     { zs, { 'Z', 'S' }, 0 },
     { zt, { 'Z', 'T' }, 0 },
@@ -464,4 +495,5 @@ __attribute__((used, aligned(4))) const struct cat_ent cat_table[CAT_N] = {
     { zo, { 'Z', 'O' }, 0 },
     { zb, { 'Z', 'B' }, 0 },
     { zc, { 'Z', 'C' }, 0 },
+#endif
 };

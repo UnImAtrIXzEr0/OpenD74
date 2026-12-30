@@ -22,6 +22,7 @@ class Radio:
     """state off/normal/prog; plan = what the user does each time the program waits for the radio to change."""
     def __init__(self, plan, state="normal", ident="TH-D74", fv="1.11", lose=0, cut=None, marker=True):
         self.plan, self.state, self.ident, self.fv, self.lose, self.cut = list(plan), state, ident, fv, lose, cut
+        self.marker = marker
         self.flash = bytearray(b"\xff" * 0x1000000)
         self.boot(state)
 
@@ -87,6 +88,8 @@ class Radio:
                 self.boot("off")
                 raise serial.SerialException("device disconnected")
             a = self.seg[0] + off
+            if a < 0x200064 and size < 0x100 and not self.marker:       # end marker lost: not written, not confirmed
+                return
             self.flash[a:a + size] = bytes(x & y for x, y in zip(self.flash[a:a + size], b[8:8 + size]))
             self.reply(6)
         elif v == 0x45:
@@ -159,8 +162,10 @@ def run(name, expect, answers=("yes",), argv=(), **k):
         fw = bytearray(want["FIRMWARE"])
         fw[0x40:0x60], fw[0x62:0x64] = tf.ZZZ_BYTES, bytes.fromhex("15bc")
         ok &= img == {"DATA_00E0": want["DATA_00E0"], "FIRMWARE": bytes(fw)}
-    else:
+    elif k.get("marker", True):
         ok &= all(set(b) == {255} for b in img.values())
+    else:
+        ok &= "installed and checked" not in text and "Done." not in text
     print("ok  " if ok else "FAIL", name)
     if not ok or "-v" in sys.orig_argv:
         print(text)
@@ -185,6 +190,8 @@ res = [
     run("first command lost twice", ["trying again"] + DONE, plan=GOOD, lose=2),
     run("unplugged while writing", ["was not installed"] + DONE, plan=["off", "prog", "prog"] + GOOD[2:], cut=0x80000),
     run("unplugged while writing part 2", ["was not installed"] + DONE, plan=GOOD[:4] + ["prog"] + GOOD[4:], cut=0x180000),
+    run("end markers not confirmed, radio stays in programming mode", ["did not confirm the last step", "not complete"],
+        plan=GOOD[:4] + ["off", "prog"], marker=False),
     run("back to stock", ["Kenwood's firmware again"], plan=GOOD, argv=["--stock"]),
     run("older firmware", ["runs firmware 1.10"], plan=[], fv="1.10"),
     run("another model", ["not a TH-D74"], plan=[], ident="TH-D75"),

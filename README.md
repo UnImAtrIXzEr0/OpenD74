@@ -70,7 +70,7 @@ Also included:
 - **Caller ID** on the main screen, with a last-heard line after the call and DMR names from an SD-card database.
 - **UR-field transmit targets.** Type `TG91`, `YSF`, `NX10`, `M17ECHO` or `P2510` as the UR call in DV mode.
 - **Menu items** for DMR ID, DMR color code, NXDN ID, Pager RIC, Digital TX Trim, Hotspot / Terminal and P25 NAC
-  (Configuration → System 992–998). Menu 991 shows the OpenD74 version (V0.07b, also shown as "Current Version" in
+  (Configuration → System 992–998). Menu 991 shows the OpenD74 version (V0.08b-f2, also shown as "Current Version" in
   programming mode), while CAT `FV` still reports V1.11 so Kenwood's software keeps working.
 - **Pager messages** in the stock APRS message list, with pop-up and beep.
 - **SD-card logs:** last-heard and received pages, as CSV.
@@ -84,7 +84,8 @@ Also included:
 
 ## Screenshots
 
-These are taken from the radio's own framebuffer over USB with `tools/thd74dbg.py shot`, while real calls came back
+These are taken from the radio's own framebuffer over USB with `tools/thd74dbg.py shot` (needs a
+[developer build](#developer-commands)), while real calls came back
 from hotspot parrots. Exceptions are marked. The tester's callsign and IDs are blanked.
 
 <table>
@@ -169,10 +170,6 @@ The codeplug editor, with made-up data:
 
 ## Known issues
 
-- **Turn menu 617 FM Auto Det. on DV on.** On a DV channel, received DMR, YSF, NXDN, M17 and P25 voice takes its
-  volume from the radio's own audio path, and with this setting off that path stays closed: the call decodes but
-  plays silently unless you hold MONITOR. Opening the squelch or turning digital squelch off does not help. A fix
-  that doesn't depend on this setting is planned.
 - **Set the digital TX frequency trim (menu 996).** The TH-D74's reference oscillator can be several hundred Hz
   off; on the test radio it is about 470 Hz low (≈ −1.1 ppm, within spec). D-STAR and FM don't mind, but MMDVM
   hotspots decode 4FSK badly that far off: the hotspot hears the DMR wake-up, then sees about 15% BER or nothing.
@@ -185,7 +182,8 @@ The codeplug editor, with made-up data:
   or repeater answering anyone), it measures how far that signal is from its own receiver and stores the result.
   It then shifts digital key-ups by the same amount. The menu shows the learned value, for example "Auto +399 Hz".
   To teach it, let the radio hear one DMR transmission through the hotspot, for example someone else's call or a
-  parrot reply. It keeps the value across power-off.
+  parrot reply. It keeps the value across power-off. It ignores a downlink more than 1000 Hz off. Any DMR repeater or
+  hotspot closer than that can still move the value, so away from home a fixed value is the safer choice.
 
   On the test radio, Auto learned +337…+442 Hz over several days, and every D74 key-up reached the hotspot with
   0.1–1.0% BER. A sweep of fixed values into the P25 parrot gave 1.4% BER at +50 Hz, 0.1–0.2% at +250…+350 Hz,
@@ -254,10 +252,11 @@ The codeplug editor, with made-up data:
 * **No Kenwood firmware is included or distributed.** You need a copy of Kenwood's TH-D74 V1.11 updater. The installer or build extracts
   the stock segments from it and patches them locally. The resulting images contain Kenwood's code: do not
   redistribute them.
-* **Codec patents:** this repository contains these codecs as source and, in `firmware/opend74.patch`, compiled. AMBE+2 voice is decoded and encoded with open-source code (mbelib, mbelib-neo), and P25's IMBE
-  voice is decoded with code derived from mbelib and encoded by re-quantizing the D-STAR voice model. Some
-  jurisdictions may still have active patents on it (mbelib-neo's documentation names US 8,359,197). Check what
-  applies to you.
+* **Codec patents:** this repository contains these codecs as source and, in `firmware/opend74.patch`, compiled.
+  AMBE+2 voice is decoded and encoded (transcoded from the radio's own D-STAR AMBE) with open-source code (xombe).
+  P25's IMBE voice is played by xombe as well (only the IMBE bits' error correction and dequantization use code and
+  tables derived from mbelib) and encoded by re-quantizing the D-STAR voice model. Some jurisdictions may still have
+  active patents on these codecs (xombe's README carries a note). Check what applies to you.
 * Not affiliated with Kenwood / JVCKENWOOD, DVSI, or any network named here.
 
 ## How it works (short)
@@ -297,6 +296,20 @@ decompiles are in `re/`.
 Memory names are matched by prefix, ignoring case: `DMR HS`, `m17 local` and so on. On a digital-only channel the
 stock audio is muted while a signal plays that we are not decoding. This keeps, for example, D-STAR traffic on a
 shared hotspot frequency from coming through as noise.
+
+**DMR receive filter (menu 651 DMR RX).** It applies to a DV/DR channel whose UR is a DMR target:
+
+| Setting | Plays |
+|---|---|
+| `TG Filter` | only group calls to the UR's talkgroup (`TG91`), on either timeslot |
+| `TS Filter` | every call on the UR's timeslot (`TG91` = TS2, `TG91/1` or a memory name `… TS1` = TS1) |
+| `TG+TS Filter` | only group calls to that talkgroup on that timeslot |
+| `Monitor` (default) | every call |
+
+A call you join late stays muted under `TG Filter` until its embedded LC names the talkgroup (under a second). The
+timeslot comes from the repeater's CACH; a simplex hotspot sends none, so there the timeslot filter lets everything
+through. Channels without a DMR target, such as `DMR…` memory channels, play every call. When both timeslots carry
+calls that pass, the radio follows the first one it hears until that call ends.
 
 **D-STAR on both bands.** Put band A and band B in DV with [MODE] (or one of them in DR): each band decodes
 D-STAR on its own and both voices play together. PTT transmits on the operating band. A band whose UR is one of
@@ -622,6 +635,9 @@ scripts/build_toolchain.sh            # binutils + GCC for tic6x-elf  ->  toolch
 
 Install the Arm GNU Toolchain 15.x from developer.arm.com and put `arm-none-eabi-gcc` on the `PATH`.
 
+`firmware/opend74.patch` was built with GCC 14.2 for the ARM side. Another version works too, but gives different bytes. With
+14.2 the V0.08b source reproduces its ARM image except for the order of the linker's ARM/Thumb stubs.
+
 **Ubuntu / Windows WSL** (reported working by a user; the build succeeded, flashing from WSL is untested):
 
 ```sh
@@ -653,6 +669,17 @@ The power-on logo defaults to `dmr/arm/boot_logo.jpg`. To use your own, give a 2
 make arm LOGO="--image /path/to/logo.png"   # preview: build/logo_full.png
 make arm LOGO="--text N0CALL"                # text on white
 make arm LOGO=                               # stock KENWOOD logo
+```
+
+### Developer commands
+
+The firmware answers two extra CAT commands, `ZV` and `ZR`: they read the firmware version and the
+radio's settings and memories, for the installer and the codeplug editor. The other `Z` commands (write memory, press keys, write and delete files on the SD card, screenshots; see
+`dmr/arm/debugcat.c`) also work for every paired Bluetooth device, so a normal build leaves them out. `tools/thd74dbg.py`,
+`tools/flash_dump.py`, `tools/rfoff_watch.py` and the loop tests of `tools/mmdvm_test.py` need them:
+
+```sh
+make arm DEBUG_CAT=1
 ```
 
 ## Flash
@@ -701,7 +728,7 @@ programming mode, with a power-cycle in between. The order doesn't matter.
    make flash-arm PORT=/dev/cu.usbmodemXXXX
    ```
 4. Turn the radio off, then **on normally**. You should see the OpenD74 power-on logo, and
-   **Menu → Configuration → System → 991 Version** should show **V0.07b**.
+   **Menu → Configuration → System → 991 Version** should show **V0.08b-f2**.
 
 Notes:
 - **The bootloader is never touched.** The flasher refuses to write below flash `0x00200000`. Whatever goes wrong
@@ -714,7 +741,7 @@ Notes:
   .venv/bin/python tools/thd74flash.py flashseg --port … --segment DATA_00E0 --image re/v111/02_DATA_00E0_00e00000.bin --execute
   .venv/bin/python tools/thd74flash.py flashstock --port … --firmware re/v111/00_FIRMWARE_00200000.bin --execute
   ```
-- **The version in programming mode** shows OpenD74's version (V0.07b). CAT `FV` keeps answering V1.11, so
+- **The version in programming mode** shows OpenD74's version (V0.08b-f2). CAT `FV` keeps answering V1.11, so
   Kenwood's PC programming software still recognises the radio.
 
 ## Troubleshooting
@@ -743,8 +770,8 @@ dmr/                     receivers / transmitters (freestanding C, host + DSP):
   dsp/                   DSP hook (hook.c), entry, linker script, image build
   arm/                   ARM patch: caller ID, UI, menus, SD services, logo, MMDVM modem / terminal mode,
                          APRS digipeater
-  vocoder/               AMBE+2 and IMBE: mbelib (ISC), mbelib-neo subset (GPL-2.0+), D-STAR -> AMBE+2 transcoder,
-                         IMBE encoder (re-quantizes the D-STAR voice model)
+  vocoder/               AMBE+2 and IMBE: xombe (MIT: AMBE+2 decoder, D-STAR -> AMBE+2 transcoder), mbelib-derived IMBE FEC
+                         and dequantization (ISC; xombe synthesizes), IMBE encoder (re-quantizes the D-STAR voice model), voice AGC
   codec2/                Codec2 3200 subset (LGPL-2.1) + staged decoder/encoder for the DSP
   test/                  host tests (some need reference clones under ref/, see dmr/test/Makefile)
 install.py               installer: Kenwood's updater + firmware/opend74.patch -> radio
@@ -765,7 +792,9 @@ PLAN.md                  engineering log
 * swiftraccoon, TH-D75 firmware tools: https://github.com/swiftraccoon/thd75-fw
 * LA3QMA, TH-D74 CAT command reference: https://github.com/LA3QMA/TH-D74-Kenwood
 * geepot, Ghidra C6000 module: https://github.com/geepot/ghidra-c6000
-* mbelib: https://github.com/szechyjs/mbelib, and mbelib-neo: https://github.com/arancormonk/mbelib-neo
+* xombe (x0rro), the AMBE+2 decoder and the D-STAR -> AMBE+2 transcoder: https://github.com/x0rro/xombe
+* mbelib: https://github.com/szechyjs/mbelib
+* mbelib-neo (https://github.com/arancormonk/mbelib-neo) and urfd-ng's tcd, used as test references (not included)
 * DSD, DMR AMBE interleave tables: https://github.com/szechyjs/dsd
 * Codec2 (David Rowe): https://github.com/drowe67/codec2
 * G4KLX MMDVMHost and the M17 Project's libm17, used as test references (not included)
@@ -783,7 +812,7 @@ Keep test transmissions on parrots and echoes, and keep `make` producing images 
 OpenD74 is released under the **GNU General Public License v2.0 or later** (`LICENSE`). Included third-party code
 keeps its own licence:
 
-* `dmr/vocoder/neo/`: mbelib-neo, GPL-2.0-or-later (`dmr/vocoder/neo/LICENSE`, `SOURCE`);
+* `dmr/vocoder/xombe/`: xombe, MIT (`dmr/vocoder/xombe/LICENSE`, `SOURCE`);
 * `dmr/vocoder/` mbelib files and the DSD tables in `dmr/dmr_rx.c`: ISC (`dmr/vocoder/COPYRIGHT.mbelib`);
 * `dmr/codec2/`: Codec2, LGPL-2.1 (`dmr/codec2/COPYING`, `README`);
 * `tools/thd74fw.py`: GPL-3.0 (based on DD4CR's work).

@@ -470,17 +470,20 @@ class Progress:
 
 
 STEPS = 5
+NOT_CONFIRMED = 3       # flash result: data written and verified, but an end marker was not acknowledged
 
 
 def _step(n, text):
     print(f"[{n}/{STEPS}] {text}", flush=True)
 
 
-def _report(ok, what, path, data, ca, t0, detail, next_step):
+def _report(ok, what, path, data, ca, t0, detail, next_step, confirmed=True):
     import hashlib
     bar = "=" * 64
     print("\n" + bar)
-    if ok:
+    if ok and not confirmed:
+        print(f"  ! WRITTEN, END MARKERS NOT CONFIRMED \u2014 {what}")
+    elif ok:
         print(f"  \u2714 FLASH COMPLETE \u2014 {what}")
     else:
         print(f"  \u2718 FLASH FAILED \u2014 {what}")
@@ -590,6 +593,7 @@ def _flash_sequence(args, what, path, data, setup, cb_bytes, cb_setup, zz_setup,
     m2 = read_opt()
     r.send(Message(0x50, nouns=cb_bytes))
     m3 = read_opt(20)
+    confirmed = all(m and m["verb"] == 0x06 for m in (m1, m2, m3))
     marks = "acknowledged" if (m1 and m2 and m1["verb"] == 0x06 and m2["verb"] == 0x06) else \
         f"replies {m1 and hex(m1['verb'])} / {m2 and hex(m2['verb'])}"
     done = "acknowledged" if (m3 and m3["verb"] == 0x06) else \
@@ -598,10 +602,12 @@ def _flash_sequence(args, what, path, data, setup, cb_bytes, cb_setup, zz_setup,
     detail.append(("finalized", f"boot markers {marks}; complete {done}"))
     r.close()
     if brief:
-        return 0
+        return 0 if confirmed else NOT_CONFIRMED
     _report(True, what, path, data, ca, t0, detail,
-            "Power-cycle the radio (turn it off and on normally). It stays in programming mode until then.")
-    return 0
+            "Power-cycle the radio (turn it off and on normally). It stays in programming mode until then." if confirmed
+            else "The data is written and verified, but the radio did not confirm every end marker. Turn it off and on "
+                 "normally. If it comes back in programming mode, flash this image again.", confirmed)
+    return 0 if confirmed else NOT_CONFIRMED
 
 
 def cmd_flashstock(args):

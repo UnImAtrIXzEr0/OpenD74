@@ -2,7 +2,10 @@
 #
 #   make            -> build/opend74_dsp.bin (DATA_00E0, DSP) + build/opend74_fw.bin (FIRMWARE, ARM)
 #   make dsp | arm  -> one of them
+#   make arm DEBUG_CAT=1  -> with the developer CAT commands (write memory, keys, SD files; also over Bluetooth). Never
+#                     make a patch file for others from that image.
 #   make patch     -> firmware/opend74.patch from those two images (what install.py uses; no Kenwood code inside)
+#   make check     -> host tests (no radio, no Kenwood files needed)
 #   make editor    -> codeplug editor at http://127.0.0.1:7474 (editor/)
 #   make flash-dsp PORT=/dev/cu.usbmodemXXXX   (radio in programming mode: PTT + 1 at power-on)
 #   make flash-arm PORT=/dev/cu.usbmodemXXXX
@@ -20,17 +23,18 @@ LOGO      ?= --image boot_logo.jpg
 DSP_FLAGS := '-DTX_DV_K=1.68f,1.68f,1.68f,1.68f,1.68f,1.68f,1.68f,1.68f' '-DTX_DV_DC=0,0,0,0,0,0,0,0' \
              '-DTX_HPC_MS=0,0,0,0,0,0,0,0' '-DTX_WAKE=40' '-DTX_NHDR=10' '-DTX_DUP=1' '-DTX_SWEEP=100000' \
              '-DTX_FLCO=3' '-DTX_DST=9990u'
+DEBUG_CAT ?= 0
 DSP_CALLP := --callp 1180bd8c=dmr_txmod --callp 1180bd78=dmr_txmod_dv
 
 all: dsp arm
 
 dsp:
 	$(MAKE) -C dmr/dsp clean
-	$(MAKE) -C dmr/dsp image IMAGE=../../$(DSP_IMAGE) EXTRA="$(DSP_FLAGS)" TXCALLP="$(DSP_CALLP)"
+	$(MAKE) -C dmr/dsp image IMAGE=../../$(DSP_IMAGE) EXTRA="$(DSP_FLAGS) $(DSP_DBG)" TXCALLP="$(DSP_CALLP)"
 	$(PY) tools/thd74flash.py keycheck $(DSP_IMAGE)
 
 arm:
-	$(MAKE) -C dmr/arm -B debugimage EXTRA=-DCALLERID_DEBUG=1 LOGO="$(LOGO)" \
+	$(MAKE) -C dmr/arm -B debugimage DEBUG_CAT=$(DEBUG_CAT) EXTRA=-DCALLERID_DEBUG=1 LOGO="$(LOGO)" \
 	    OUT=../../build/fw_cid_dbg.bin DBG_OUT=../../$(FW_IMAGE)
 	$(PY) tools/thd74flash.py keycheck $(FW_IMAGE)
 
@@ -45,6 +49,10 @@ flash-arm:
 patch:
 	$(PY) tools/od74patch.py make re/v111 $(FW_IMAGE) $(DSP_IMAGE) firmware/opend74.patch
 
+check:
+	$(MAKE) -C dmr/test check
+	$(PY) editor/test_codeplug.py
+
 editor:
 	$(PY) editor/editor.py
 
@@ -52,4 +60,4 @@ clean:
 	$(MAKE) -C dmr/dsp clean
 	$(MAKE) -C dmr/arm clean
 
-.PHONY: all dsp arm flash-dsp flash-arm patch editor clean
+.PHONY: all dsp arm flash-dsp flash-arm patch check editor clean
