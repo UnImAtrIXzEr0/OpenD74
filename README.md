@@ -70,7 +70,7 @@ Also included:
 - **Caller ID** on the main screen, with a last-heard line after the call and DMR names from an SD-card database.
 - **UR-field transmit targets.** Type `TG91`, `YSF`, `NX10`, `M17ECHO` or `P2510` as the UR call in DV mode.
 - **Menu items** for DMR ID, DMR color code, NXDN ID, Pager RIC, Digital TX Trim, Hotspot / Terminal and P25 NAC
-  (Configuration → System 992–998). Menu 991 shows the OpenD74 version (V0.08b-f1, also shown as "Current Version" in
+  (Configuration → System 992–998). Menu 991 shows the OpenD74 version (V0.08b-f2, also shown as "Current Version" in
   programming mode), while CAT `FV` still reports V1.11 so Kenwood's software keeps working.
 - **Pager messages** in the stock APRS message list, with pop-up and beep.
 - **SD-card logs:** last-heard and received pages, as CSV.
@@ -728,7 +728,7 @@ programming mode, with a power-cycle in between. The order doesn't matter.
    make flash-arm PORT=/dev/cu.usbmodemXXXX
    ```
 4. Turn the radio off, then **on normally**. You should see the OpenD74 power-on logo, and
-   **Menu → Configuration → System → 991 Version** should show **V0.08b-f1**.
+   **Menu → Configuration → System → 991 Version** should show **V0.08b-f2**.
 
 Notes:
 - **The bootloader is never touched.** The flasher refuses to write below flash `0x00200000`. Whatever goes wrong
@@ -741,7 +741,7 @@ Notes:
   .venv/bin/python tools/thd74flash.py flashseg --port … --segment DATA_00E0 --image re/v111/02_DATA_00E0_00e00000.bin --execute
   .venv/bin/python tools/thd74flash.py flashstock --port … --firmware re/v111/00_FIRMWARE_00200000.bin --execute
   ```
-- **The version in programming mode** shows OpenD74's version (V0.08b-f1). CAT `FV` keeps answering V1.11, so
+- **The version in programming mode** shows OpenD74's version (V0.08b-f2). CAT `FV` keeps answering V1.11, so
   Kenwood's PC programming software still recognises the radio.
 
 ## Troubleshooting

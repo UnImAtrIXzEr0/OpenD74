@@ -1,7 +1,8 @@
 ; TH-D74 DSP patch entry: replaces the stock USB feeder call sites.
 ; In:  A4 = feeder ring descriptor, B4 = 24 x s16 source samples, B3 = return address.
 ; Switches to a private stack (the firmware's stack size is unknown and the
-; vocoder needs ~2 KB of locals), calls dmr_process(ring, src) -> A4 = samples
+; vocoder needs ~2 KB of locals; B15 is set in one instruction, from B5: an interrupt between a mvkl and a mvkh of
+; B15 itself would save its registers to a half-built address), calls dmr_process(ring, src) -> A4 = samples
 ; to feed, restores the original stack and tail-jumps to the stock feeder
 ; 0x11815420 with A4 = ring, B4 = samples (it returns straight to our caller).
         .text
@@ -11,10 +12,10 @@ dmr_hook:
         mvkl    .S1     dmr_old_sp, A1
         mvkh    .S1     dmr_old_sp, A1
         stw     .D1T2   B15, *A1                ; save firmware SP
-        mvkl    .S2     dmr_stack_top, B15
-        mvkh    .S2     dmr_stack_top, B15
+        mvkl    .S2     dmr_stack_top-16, B5
+        mvkh    .S2     dmr_stack_top-16, B5
+        mv      .S2     B5, B15                 ; frame: [SP+4]=B3, [SP+8]=A4
         nop     1
-        addk    .S2     -16, B15                ; frame: [SP+4]=B3, [SP+8]=A4
         stw     .D2T2   B3, *+B15(4)
         stw     .D2T1   A4, *+B15(8)
         callp   .S2     dmr_process, B3         ; A4 = ring, B4 = src  ->  A4 = out
@@ -42,10 +43,10 @@ dmr_txmod:
         mvkl    .S1     dmr_tx_old_sp, A1
         mvkh    .S1     dmr_tx_old_sp, A1
         stw     .D1T2   B15, *A1
-        mvkl    .S2     dmr_txstack_top, B15
-        mvkh    .S2     dmr_txstack_top, B15
+        mvkl    .S2     dmr_txstack_top-16, B5
+        mvkh    .S2     dmr_txstack_top-16, B5
+        mv      .S2     B5, B15
         nop     1
-        addk    .S2     -16, B15
         stw     .D2T2   B3, *+B15(4)
         mvkl    .S2     dmr_txmod_c, B5         ; C code lives in DDR: out of CALLP range
         mvkh    .S2     dmr_txmod_c, B5
@@ -69,10 +70,10 @@ dmr_txmod_dv:
         mvkl    .S1     dmr_tx_old_sp, A1
         mvkh    .S1     dmr_tx_old_sp, A1
         stw     .D1T2   B15, *A1
-        mvkl    .S2     dmr_txstack_top, B15
-        mvkh    .S2     dmr_txstack_top, B15
+        mvkl    .S2     dmr_txstack_top-16, B5
+        mvkh    .S2     dmr_txstack_top-16, B5
+        mv      .S2     B5, B15
         nop     1
-        addk    .S2     -16, B15
         stw     .D2T2   B3, *+B15(4)
         mvkl    .S2     dmr_txmod_dv_c, B5         ; C code lives in DDR: out of CALLP range
         mvkh    .S2     dmr_txmod_dv_c, B5

@@ -3,6 +3,14 @@
 Versions are shown on the radio in **Menu → Configuration → System → 991 Version**. Flash both images (DSP and ARM) when
 you update: see [Flash](README.md#flash).
 
+## V0.08b-f2 (2026-12-30, fork UnImAtrIXzEr0/opend74)
+
+### Fixed
+- **DSP crash:** the hook loaded its stack pointer in two instructions. An interrupt between them saved its registers to a
+  wrong address. Found and first fixed by jcmerg in 0xD74, whose changelog describes a radio that stops reacting to
+  keys and PTT, or restarts, after minutes to hours. V0.07b, V0.08b and V0.08b-f1 have the fault: do not use them.
+  Tested on the computer only, not on a radio yet.
+
 ## V0.08b-f1 (2026-12-30, fork UnImAtrIXzEr0/opend74)
 
 V0.08b (upstream pull request 10) with fixes on the ARM side. The DSP image is V0.08b's, byte for byte. Tested on the
