@@ -66,6 +66,11 @@ clean:
 	rm -rf hook_sim voc_compare dmr_test ambe_file ambe_params dmr_tx_test mmdvm_check stub ysf_tx_test ysf_mmdvm_check \
 	    p25_test p25_tx_test imbe_test imbe_enc_test
 .PHONY: all clean
+# CAT / MMDVM splitter of the ARM firmware (mmdvm_com, cut out of dmr/arm/mmdvm.c)
+mmdvm_com.inc: ../arm/mmdvm.c
+	sed -n '/^static int cat_char/,/^}/p; /^static int frame_start/,/^}/p; /^void mmdvm_com/,/^}/p' $< > $@
+mmdvm_com_test: mmdvm_com_test.c mmdvm_com.inc
+	$(CC) -O1 -Wall -fsanitize=address,undefined -I. -o $@ $<
 # YSF TX encoder/modulator round trip through dmr_rx + ysf_rx:  ./ysf_tx_test [frames.bin [baseband.wav]]
 ysf_tx_test: ysf_tx_test.c ../ysf_tx.c ../ysf_rx.c ../golay24.c ../dmr_rx.c ../vocoder/imbe.c ../vocoder/mbelib.c ../vocoder/ecc.c
 	$(CC) $(CFLAGS) -DHOST -o $@ $^ -lm

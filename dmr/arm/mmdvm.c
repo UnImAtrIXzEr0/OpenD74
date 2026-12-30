@@ -448,6 +448,23 @@ static void frame(unsigned port, const uint8_t *f, unsigned len)
    task id (0x0B) at creation, so the unused part can be read back. */
 uint8_t com_stack[2048] __attribute__((aligned(8)));
 
+/* Can "E0 len cmd" start an MMDVM frame? A stray 0xE0 (line noise, a host killed mid-frame) in front of CAT text used
+   to swallow up to 255 characters of commands: "E0 I D CR" read as a 73-byte frame. So when both bytes could be CAT
+   text, it is a frame only if it is one of the four with such a length that hosts really send; anything else with a
+   length or command code outside CAT's characters stays a frame (an unknown command gets its NAK). Lengths as
+   MMDVMHost sends them (3 + control byte + channel bits); P25 sends its terminators as LDU frames of 22 and 58. */
+static int cat_char(uint8_t c)
+{
+    return c == '\r' || c == '\n' || (c >= 0x20u && c < 0x7Fu);
+}
+static int frame_start(uint8_t len, uint8_t cmd)
+{
+    if (cmd == 0xE0u) return 0;                 /* a frame right after a stray E0 and one character */
+    if (!cat_char(len) || !cat_char(cmd)) return 1;
+    return (cmd == CMD_YSF_DATA && len == 3u + 1u + 120u) || (cmd == CMD_NXDN_DATA && len == 3u + 1u + 48u)
+        || (cmd == CMD_P25_HDR && len == 3u + 1u + 99u) || (cmd == CMD_P25_LDU && len == 3u + 1u + 54u);
+}
+
 /* replaces the Com router's call to the CAT line buffer (c008f3be): split MMDVM frames out of the chunk */
 void mmdvm_com(uint8_t *m)
 {
@@ -463,10 +480,27 @@ void mmdvm_com(uint8_t *m)
                 catlog[catlog_n++ & 511u] = c;
                 continue;
             }
-            /* length byte */
-            if (c < 3) { asm_[port].n = 0; mmdvm_cnt[4]++; continue; }   /* 0 = long frame: not supported */
-            asm_[port].buf[1] = c; asm_[port].want = c; asm_[port].n = 2;
-            continue;
+            if (asm_[port].n == 1) {                               /* length byte */
+                if (c == 0xE0) { mmdvm_cnt[4]++; continue; }       /* no frame is that long: the first E0 was a stray */
+                if (c < 3) { asm_[port].n = 0; mmdvm_cnt[4]++; continue; }   /* 0 = long frame: not supported */
+                asm_[port].buf[1] = c; asm_[port].n = 2;
+                continue;
+            }
+            if (!frame_start(asm_[port].buf[1], c)) {              /* command byte: drop the stray E0, the rest is CAT */
+                uint8_t held = asm_[port].buf[1];
+                asm_[port].n = 0; mmdvm_cnt[4]++;
+                if (i) d[k++] = held;                              /* E0 or the held byte came in this chunk: room */
+                else {                                             /* both came before it: pass the held byte first */
+                    static struct { uint16_t len; uint8_t port, pad, d[4]; } h;
+                    h.len = 1; h.port = m[2]; h.d[0] = held;
+                    CAT_LINEBUF((uint8_t *)&h);
+                    mmdvm_cnt[5]++;
+                }
+                catlog[catlog_n++ & 511u] = held;
+                i--;                                               /* c again, at a frame boundary (it may be an E0) */
+                continue;
+            }
+            asm_[port].want = asm_[port].buf[1];
         }
         asm_[port].buf[asm_[port].n++] = c;
         if (asm_[port].n >= asm_[port].want) {
