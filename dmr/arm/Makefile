@@ -130,18 +130,21 @@ clean:
 	rm -f callerid.o ui.o menu.o sdlook.o version.o trim.o walk.o digi.o logo.o callerid.elf debugcat.o debugcat.elf
 .PHONY: image clean
 
-# ---- debug CAT commands (ZV ZR ZW ZS ZT ZK ZE), installed on top of the caller-ID image
+# ---- our CAT commands (ZV, ZR; with DEBUG_CAT=1 also ZW ZS ZT ZK ...), installed on top of the caller-ID image
 # relocated CAT table: dispatchers D1 (0xc002a6cc) / D2 (0xc002a798) load its address from the old table's first
-# word (adr -> ldr literal, same offset) and compare against CAT_N (70 = 0x46); see re/cat_dispatch_notes.md
+# word (adr -> ldr literal, same offset) and compare against CAT_N; see re/cat_dispatch_notes.md
+# DEBUG_CAT=0 (default): only ZV and ZR, which read; 1: all of them (55 = 0x37 or 70 = 0x46 table entries)
 DBG_OUT ?= ../../build/fw_debugcat.bin
+DEBUG_CAT ?= 0
+CAT_N_HEX = $(if $(filter 1,$(DEBUG_CAT)),46,37)
 debugcat.elf: debugcat.c cat_stock.h debugcat.ld callerid.elf
-	$(CC) $(CFLAGS) -c debugcat.c -o debugcat.o
+	$(CC) $(CFLAGS) -DDEBUG_CAT=$(DEBUG_CAT) -c debugcat.c -o debugcat.o
 	$(CC) -mcpu=arm926ej-s -mthumb -nostdlib -T debugcat.ld -Wl,--no-warn-rwx-segments -Wl,--just-symbols=callerid.elf -o $@ debugcat.o -lgcc
 
 debugimage: image debugcat.elf
 	python3 ../../tools/arm_patch.py $(OUT) debugcat.elf $(DBG_OUT) \
-	    --half c002a71a=2d46:2d35 --half c002a720=4842:a042 \
-	    --half c002a7d6=2c46:2c35 --half c002a7dc=4813:a013 \
+	    --half c002a71a=2d$(CAT_N_HEX):2d35 --half c002a720=4842:a042 \
+	    --half c002a7d6=2c$(CAT_N_HEX):2c35 --half c002a7dc=4813:a013 \
 	    --word c002a82c=cat_table:c00650d9
 .PHONY: debugimage
 

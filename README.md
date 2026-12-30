@@ -84,7 +84,8 @@ Also included:
 
 ## Screenshots
 
-These are taken from the radio's own framebuffer over USB with `tools/thd74dbg.py shot`, while real calls came back
+These are taken from the radio's own framebuffer over USB with `tools/thd74dbg.py shot` (needs a
+[developer build](#developer-commands)), while real calls came back
 from hotspot parrots. Exceptions are marked. The tester's callsign and IDs are blanked.
 
 <table>
@@ -665,6 +666,17 @@ The power-on logo defaults to `dmr/arm/boot_logo.jpg`. To use your own, give a 2
 make arm LOGO="--image /path/to/logo.png"   # preview: build/logo_full.png
 make arm LOGO="--text N0CALL"                # text on white
 make arm LOGO=                               # stock KENWOOD logo
+```
+
+### Developer commands
+
+The firmware answers two extra CAT commands, `ZV` and `ZR`: they read the radio's RAM, for the codeplug editor and the
+installer. The other `Z` commands (write memory, press keys, write and delete files on the SD card, screenshots; see
+`dmr/arm/debugcat.c`) also work for every paired Bluetooth device, so a normal build leaves them out. `tools/thd74dbg.py`,
+`tools/flash_dump.py`, `tools/rfoff_watch.py` and the loop tests of `tools/mmdvm_test.py` need them:
+
+```sh
+make arm DEBUG_CAT=1
 ```
 
 ## Flash
