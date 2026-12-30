@@ -237,13 +237,13 @@ def check_radio():
 
 
 def flash(part, port, path):
+    """0 = done; thd74flash.NOT_CONFIRMED = written and verified, but the radio did not confirm the end markers."""
     a = argparse.Namespace(port=port, execute=True, brief=True, chunk=256, checkbytes="15bc")
     if part == "DATA_00E0":
         a.segment, a.image = part, str(path)
-        thd74flash.cmd_flashseg(a)
-    else:
-        a.firmware = str(path)
-        thd74flash.cmd_flashstock(a)
+        return thd74flash.cmd_flashseg(a)
+    a.firmware = str(path)
+    return thd74flash.cmd_flashstock(a)
 
 
 def install(files, images, ready):
@@ -260,8 +260,11 @@ def install(files, images, ready):
             print("Installing. Do not turn the radio off or unplug it.", flush=True)
             try:
                 files[part].write_bytes(images[part])
-                flash(part, port, files[part])
-                print(f"Part {n} of 2 is installed and checked.", flush=True)
+                if flash(part, port, files[part]) == 0:
+                    print(f"Part {n} of 2 is installed and checked.", flush=True)
+                else:
+                    print(f"Part {n} of 2 is written and its data checked, but the radio did not confirm the last step.\n"
+                          "The next start shows whether that matters.", flush=True)
                 break
             except (SystemExit, RuntimeError, TimeoutError, OSError, serial.SerialException) as e:
                 print(f"\nPart {n} was not installed: {str(e).strip()}\n"
@@ -272,8 +275,17 @@ def finish(version):
     print("\n--- Last step ---\n\nTurn the radio off, then on normally.\nWaiting for the radio ...", flush=True)
     wait_off(180)
     end = time.monotonic() + 120
+    silent = 0
     while time.monotonic() < end:
         port, state = radio_state()
+        silent = silent + 1 if state == "programming" else 0
+        if silent >= 10:                    # about 40 s without an answer: not just starting any more
+            raise Stop("The radio is connected but does not answer. Look at its screen:\n"
+                       '  - "Firmware Programming Mode": turn it off, then on without holding any key. If the same screen\n'
+                       "    comes back, the installation is not complete: run this program again.\n"
+                       "  - The normal screen: "
+                       + (f"check that menu 991 (Configuration, System) shows {version}." if version else
+                          "check the version in menu 991 (Configuration, System)."))
         if state == "normal":
             r = talk(port, "ID", "ZR C00000A0,F") or ["", ""]
             try:
