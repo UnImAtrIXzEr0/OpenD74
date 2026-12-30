@@ -285,7 +285,9 @@ def finish(version):
                        "    comes back, the installation is not complete: run this program again.\n"
                        "  - The normal screen: "
                        + (f"check that menu 991 (Configuration, System) shows {version}." if version else
-                          "check the version in menu 991 (Configuration, System)."))
+                          "check the version in menu 991 (Configuration, System).")
+                       + "\n  - Dark, frozen or restarting: turn it off, hold PTT and 1, turn it on, and run\n"
+                         "    python3 install.py --stock")
         if state == "normal":
             r = talk(port, "ID", "ZR C00000A0,F") or ["", ""]
             try:

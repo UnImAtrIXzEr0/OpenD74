@@ -17,17 +17,21 @@ static struct { uint8_t buf[256]; uint16_t n, want; } asm_[2];
 static uint32_t mmdvm_cnt[12], catlog_n;
 static uint8_t catlog[512], mm_port, mmdvm_term, mmdvm_hot;
 
-/* what came out, in order: CAT bytes as they are, a frame as "<cmd:len>" */
-static char out[8192];
-static unsigned out_n;
+/* what came out: in order (CAT bytes as they are, a frame as "<cmd:len>"), and each kind on its own */
+static char out[8192], cat[8192], frames[8192];
+static unsigned out_n, cat_n, frames_n;
 static void CAT_LINEBUF(uint8_t *m)
 {
     unsigned n = *(uint16_t *)m;
     memcpy(out + out_n, m + 4, n); out_n += n; out[out_n] = 0;
+    memcpy(cat + cat_n, m + 4, n); cat_n += n; cat[cat_n] = 0;
 }
 static void frame(unsigned port, const uint8_t *f, unsigned len)
 {
+    unsigned i, sum = 0;
     (void)port;
+    for (i = 0; i < len; i++) sum = sum * 31u + f[i];              /* the content too, not only the length */
+    frames_n += (unsigned)sprintf(frames + frames_n, "<%02X:%u:%08X>", f[2], len, sum);
     out_n += (unsigned)sprintf(out + out_n, "<%02X:%u>", f[2], len);
 }
 #include "mmdvm_com.inc"
@@ -35,12 +39,13 @@ static void frame(unsigned port, const uint8_t *f, unsigned len)
 static int fails, runs;
 static void check(const char *name, const uint8_t *in, unsigned n, const char *want)
 {
+    static char cat1[8192], frames1[8192];
     unsigned step, port;
     for (port = 0; port < 2; port++)
         for (step = 1; step <= n; step++) {
             unsigned i;
             memset(asm_, 0, sizeof asm_);
-            out_n = 0; out[0] = 0;
+            out_n = cat_n = frames_n = 0; out[0] = cat[0] = frames[0] = 0;
             for (i = 0; i < n; i += step) {
                 struct { uint16_t len; uint8_t port, pad, d[1024]; uint8_t guard; } m;
                 unsigned k = n - i < step ? n - i : step;
@@ -50,8 +55,10 @@ static void check(const char *name, const uint8_t *in, unsigned n, const char *w
                 mmdvm_com((uint8_t *)&m);
             }
             runs++;
-            /* CAT in a chunk is passed on after the chunk's frames, as before: compare order only byte by byte */
-            if (step == 1 ? strcmp(out, want) != 0 : strlen(out) != strlen(want)) {
+            /* CAT in a chunk is passed on after the chunk's frames, as before: the common order holds only byte by byte,
+               the CAT bytes and the frames on their own must always be the same */
+            if (step == 1) { strcpy(cat1, cat); strcpy(frames1, frames); }
+            if (step == 1 ? strcmp(out, want) != 0 : strcmp(cat, cat1) || strcmp(frames, frames1)) {
                 fails++;
                 printf("FAIL %s, port %u, chunks of %u:\n  got  %s\n  want %s\n", name, port, step, out, want);
                 return;
@@ -94,6 +101,14 @@ int main(void)
     T("stray E0 before a frame", "\xE0\xE0\x03\x01" "ID\r", "<01:3>ID\r");
     T("stray E0, one letter, a frame", "\xE0" "I\xE0\x03\x01" "D\r", "I<01:3>D\r");
     T("0M PROGRAM after a stray", "\xE0" "0M PROGRAM\r", "0M PROGRAM\r");
+    mmdvm_hot = 1;                              /* a host mode is on: every E0 len is a frame */
+    n = mk(b, 10, 0x0A); memcpy(b + 3, "DL1ABC1", 7); memcpy(b + n, "ID\r", 3);
+    check("hotspot: CW ID, length 10", b, n + 3, "<0A:10>ID\r");
+    n = mk(b, 71, 0x50); memcpy(b + n, "ID\r", 3);
+    check("hotspot: POCSAG", b, n + 3, "<50:71>ID\r");
+    n = mk(b, 60, 0x20); memcpy(b + n, "ID\r", 3);
+    check("hotspot: YSF, unusual length", b, n + 3, "<20:60>ID\r");
+    mmdvm_hot = 0;
     printf("%d runs, %d failed\n", runs, fails);
     return fails != 0;
 }

@@ -6,8 +6,8 @@
  * CAT_N (patch words in the Makefile; see re/cat_dispatch_notes.md). Handlers run in the App task:
  * keep them short, no big stack buffers.
  *
- * A normal build has only ZV and ZR, and ZR reads only RAM (0xC0000000..0xC3FFFFFF): the codeplug editor and install.py
- * need it, and it changes nothing.
+ * A normal build has only ZV and ZR, and ZR reads only the firmware header (0xC0000000, 256 bytes) and the settings
+ * copy (0xC0C00000, 0x50000 bytes): install.py and the codeplug editor need them. They change nothing.
  * Everything else (writing memory, keys, files on the SD card, screenshots, fake calls) works over Bluetooth as well as
  * USB and needs   make arm DEBUG_CAT=1
  *
@@ -150,8 +150,9 @@ static void zr(char *l, unsigned short len, unsigned char *st)
     if (len < 6 || l[2] != ' ' || !gethex(&p, end, &a) || p >= end || *p++ != ',' || !gethex(&p, end, &n) || p != end) { cat_q(); return; }
     if (n == 0 || n > 0x100 || 2 * n > sizeof out) { cat_n(); return; }
 #if !DEBUG_CAT
-    /* RAM only (program, settings copy): reading a device register can have effects, a hole in the map stops the radio */
-    if (a < 0xC0000000u || a > 0xC4000000u - n) { cat_n(); return; }
+    /* only the firmware header (version) and the settings copy: reading a device register can have effects, a hole in
+       the memory map stops the radio, and the rest of the RAM is nobody's business */
+    if (!(a >= 0xC0000000u && a <= 0xC0000100u - n) && !(a >= 0xC0C00000u && a <= 0xC0C50000u - n)) { cat_n(); return; }
 #endif
     hexdump_reply("ZR", (const volatile uint8_t *)a, n);
 }

@@ -673,8 +673,8 @@ make arm LOGO=                               # stock KENWOOD logo
 
 ### Developer commands
 
-The firmware answers two extra CAT commands, `ZV` and `ZR`: they read the radio's RAM, for the codeplug editor and the
-installer. The other `Z` commands (write memory, press keys, write and delete files on the SD card, screenshots; see
+The firmware answers two extra CAT commands, `ZV` and `ZR`: they read the firmware version and the
+radio's settings and memories, for the installer and the codeplug editor. The other `Z` commands (write memory, press keys, write and delete files on the SD card, screenshots; see
 `dmr/arm/debugcat.c`) also work for every paired Bluetooth device, so a normal build leaves them out. `tools/thd74dbg.py`,
 `tools/flash_dump.py`, `tools/rfoff_watch.py` and the loop tests of `tools/mmdvm_test.py` need them:
 

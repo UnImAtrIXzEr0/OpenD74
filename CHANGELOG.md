@@ -9,12 +9,14 @@ V0.08b (upstream pull request 10) with fixes on the ARM side. The DSP image is V
 computer only, not on a radio yet.
 
 ### Fixed
-- **CAT:** a stray byte 0xE0 no longer swallows up to 255 characters of commands.
+- **CAT:** with menu 997 not on MMDVM Terminal or Hotspot, a stray byte 0xE0 in front of CAT text no longer swallows up
+  to 255 characters. A host that stops in the middle of a frame still costs the rest of that frame.
 - **Digital TX trim:** Auto accepts at most ±1000 Hz, as the menu does (before: ±2000 Hz).
 - **Developer commands** that write memory, press keys or delete files are no longer in the normal firmware. They worked
   for every paired Bluetooth device. `make arm DEBUG_CAT=1` builds them.
 - **Installer:** says so when the radio did not confirm the last step, and what to do if it stays in programming mode.
-- **Host tests** build on Linux; `make check` runs them.
+- **Host tests** build on Linux; `make check` runs them. `dmr/test/install_test.py` (the installer against a simulated
+  radio) is not part of it: it needs Kenwood's updater.
 
 ## V0.08b (2026-12-20)
 

@@ -63,7 +63,7 @@ dmr_test: dmr_test.c ../dmr_rx.c
 ambe_file: ambe_file.c
 	$(CC) $(CFLAGS) -I$(MBE) -o $@ $^ $(MBE)/mbelib.c $(MBE)/ambe3600x2450.c $(MBE)/ambe3600x2400.c $(MBE)/ecc.c $(MBE)/imbe7200x4400.c $(MBE)/imbe7100x4400.c -lm
 clean:
-	rm -rf hook_sim voc_compare dmr_test ambe_file ambe_params dmr_tx_test mmdvm_check stub ysf_tx_test ysf_mmdvm_check \
+	rm -rf $(CHECKS) mmdvm_com.inc p25_check.* hook_sim voc_compare dmr_test ambe_file ambe_params dmr_tx_test mmdvm_check stub ysf_tx_test ysf_mmdvm_check \
 	    p25_test p25_tx_test imbe_test imbe_enc_test
 # everything that checks itself and needs neither recordings nor reference clones
 CHECKS := mmdvm_com_test digi_test ysf_tx_test nxdn_tx_test m17_tx_test imbe_test imbe_enc_test p25_tx_test p25_test

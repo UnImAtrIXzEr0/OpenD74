@@ -477,11 +477,13 @@ def _step(n, text):
     print(f"[{n}/{STEPS}] {text}", flush=True)
 
 
-def _report(ok, what, path, data, ca, t0, detail, next_step):
+def _report(ok, what, path, data, ca, t0, detail, next_step, confirmed=True):
     import hashlib
     bar = "=" * 64
     print("\n" + bar)
-    if ok:
+    if ok and not confirmed:
+        print(f"  ! WRITTEN, END MARKERS NOT CONFIRMED \u2014 {what}")
+    elif ok:
         print(f"  \u2714 FLASH COMPLETE \u2014 {what}")
     else:
         print(f"  \u2718 FLASH FAILED \u2014 {what}")
@@ -604,7 +606,7 @@ def _flash_sequence(args, what, path, data, setup, cb_bytes, cb_setup, zz_setup,
     _report(True, what, path, data, ca, t0, detail,
             "Power-cycle the radio (turn it off and on normally). It stays in programming mode until then." if confirmed
             else "The data is written and verified, but the radio did not confirm every end marker. Turn it off and on "
-                 "normally. If it comes back in programming mode, flash this image again.")
+                 "normally. If it comes back in programming mode, flash this image again.", confirmed)
     return 0 if confirmed else NOT_CONFIRMED
 
 

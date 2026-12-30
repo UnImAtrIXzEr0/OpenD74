@@ -452,13 +452,16 @@ uint8_t com_stack[2048] __attribute__((aligned(8)));
    to swallow up to 255 characters of commands: "E0 I D CR" read as a 73-byte frame. So when both bytes could be CAT
    text, it is a frame only if it is one of the four with such a length that hosts really send; anything else with a
    length or command code outside CAT's characters stays a frame (an unknown command gets its NAK). Lengths as
-   MMDVMHost sends them (3 + control byte + channel bits); P25 sends its terminators as LDU frames of 22 and 58. */
+   MMDVMHost sends them (3 + control byte + channel bits); P25 sends its terminators as LDU frames of 22 and 58.
+   With terminal or hotspot mode on, a host is expected and every E0 len starts a frame, as before: hosts also send
+   commands with free text (CW ID) and may use other lengths. */
 static int cat_char(uint8_t c)
 {
     return c == '\r' || c == '\n' || (c >= 0x20u && c < 0x7Fu);
 }
 static int frame_start(uint8_t len, uint8_t cmd)
 {
+    if (mmdvm_term || mmdvm_hot) return 1;
     if (cmd == 0xE0u) return 0;                 /* a frame right after a stray E0 and one character */
     if (!cat_char(len) || !cat_char(cmd)) return 1;
     return (cmd == CMD_YSF_DATA && len == 3u + 1u + 120u) || (cmd == CMD_NXDN_DATA && len == 3u + 1u + 48u)
