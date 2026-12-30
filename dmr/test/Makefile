@@ -2,8 +2,11 @@
 #   make && ./hook_sim in48k.wav usb.wav spk.wav B     (full DSP hook simulation)
 #        ./dmr_test in48k.wav out8k.wav [-v]           (receiver + stock mbelib)
 #        ./voc_compare frames.bin out.wav              (oscillator synth vs mbelib)
+comma  := ,
 CC     ?= /usr/bin/clang
-CFLAGS := -O2 -Wall -Wno-unused-variable -Wno-unused-but-set-variable -Wl,-dead_strip
+# drop unreferenced functions at link time: Apple's linker and GNU ld spell it differently
+DEADSTRIP := $(if $(filter Darwin,$(shell uname -s)),-Wl$(comma)-dead_strip,-Wl$(comma)--gc-sections)
+CFLAGS := -O2 -Wall -Wno-unused-variable -Wno-unused-but-set-variable -ffunction-sections $(DEADSTRIP)
 V      := ../vocoder
 VOC    := $(V)/voc.c $(V)/agc.c $(V)/mbelib.c $(V)/ambe3600x2450.c $(V)/ecc.c $(V)/mini_libc.c $(V)/imbe.c $(V)/imbe_enc.c
 MBE    := ../../ref/mbelib_src
@@ -27,7 +30,7 @@ c2host.stamp: $(C2HOST_SRC)
 	touch $@
 hook_sim: hook_sim.c ../dsp/hook.c ../dmr_rx.c ../dmr_tx.c ../ysf_rx.c ../golay24.c ../ysf_tx.c ../nxdn_rx.c ../nxdn_tx.c ../k5.c \
           ../pocsag_rx.c ../m17_rx.c ../m17_tx.c ../m17.c ../p25_rx.c ../p25_tx.c $(VOC) c2host.stamp
-	$(CC) $(CFLAGS) -DHOST -I../codec2 -o $@ $(filter %.c %.o,$^) c2host/*.o -lm -Wl,-dead_strip
+	$(CC) $(CFLAGS) -DHOST -I../codec2 -o $@ $(filter %.c %.o,$^) c2host/*.o -lm $(DEADSTRIP)
 # P25 receiver vs tools/p25_gen.py:  ./p25_test in48k.wav truth.bin [-i]
 p25_test: p25_test.c ../p25_rx.c ../dmr_rx.c $(VOC)
 	$(CC) $(CFLAGS) -DHOST -o $@ $^ -lm
@@ -100,10 +103,10 @@ C2SRC := $(addprefix ../codec2/,codec2.c quantise.c lsp.c interp.c phase.c sine.
          kiss_fftr.c codec2_fft.c codebookd.c pack.c)
 C2DEF := -DCODEC2_MODE_EN_DEFAULT=0 -DCODEC2_MODE_3200_EN=1
 c2_ref: c2_ref.c $(C2SRC)
-	$(CC) -O2 -w $(C2DEF) -I../codec2 -ffunction-sections -fdata-sections -o $@ $^ -lm -Wl,-dead_strip
+	$(CC) -O2 -w $(C2DEF) -I../codec2 -ffunction-sections -fdata-sections -o $@ $^ -lm $(DEADSTRIP)
 # staged Codec2 decoder (dmr/codec2/c2s.c) vs codec2_decode, + 48 kHz staged output
 c2s_test: c2s_test.c ../codec2/c2s.c $(C2SRC)
-	$(CC) -O2 -w $(C2DEF) -I../codec2 -ffunction-sections -fdata-sections -o $@ $^ -lm -Wl,-dead_strip
+	$(CC) -O2 -w $(C2DEF) -I../codec2 -ffunction-sections -fdata-sections -o $@ $^ -lm $(DEADSTRIP)
 # same, built like the DSP: Codec2 + c2s compiled with the freestanding math shims (vocoder/dsp_sys +
 # mini_libc) and the static arena; the test harness itself is a normal host program
 C2DSP_SRC := $(C2SRC) ../codec2/c2s.c ../codec2/c2_alloc.c ../vocoder/mini_libc.c
@@ -111,4 +114,4 @@ c2s_test_dsp: c2s_test.c $(C2DSP_SRC)
 	rm -rf c2dsp && mkdir -p c2dsp
 	for f in $(C2DSP_SRC); do $(CC) -O2 -w $(C2DEF) -D__EMBEDDED__ -DC2_ARENA_BYTES=98304 -I../codec2/c2_sys -I../codec2 -I../vocoder \
 	    -ffunction-sections -fdata-sections -c $$f -o c2dsp/$$(basename $$f .c).o || exit 1; done
-	$(CC) -O2 -w -I../codec2 -o $@ c2s_test.c c2dsp/*.o -Wl,-dead_strip -lm
+	$(CC) -O2 -w -I../codec2 -o $@ c2s_test.c c2dsp/*.o $(DEADSTRIP) -lm
