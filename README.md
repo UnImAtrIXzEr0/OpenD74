@@ -181,7 +181,8 @@ The codeplug editor, with made-up data:
   or repeater answering anyone), it measures how far that signal is from its own receiver and stores the result.
   It then shifts digital key-ups by the same amount. The menu shows the learned value, for example "Auto +399 Hz".
   To teach it, let the radio hear one DMR transmission through the hotspot, for example someone else's call or a
-  parrot reply. It keeps the value across power-off.
+  parrot reply. It keeps the value across power-off. It ignores a downlink more than 1000 Hz off. Any DMR repeater or
+  hotspot closer than that can still move the value, so away from home a fixed value is the safer choice.
 
   On the test radio, Auto learned +337…+442 Hz over several days, and every D74 key-up reached the hotspot with
   0.1–1.0% BER. A sweep of fixed values into the P25 parrot gave 1.4% BER at +50 Hz, 0.1–0.2% at +250…+350 Hz,

@@ -172,7 +172,7 @@ def settings(img):
         'p25_nac': f'{nac & 0xFFF:03X}' if nac & 0x8000 else 'Auto' + (f' (heard {nac & 0xFFF:03X})' if nac & 0xFFF else ''),
         'pager_ric': ric & 0x1FFFFF,
         'tx_trim': f'{-1000 + (trim - 1) * 50:+d} Hz' if trim else
-                   'Auto' + (f' (learned {learned:+d} Hz)' if abs(learned) <= 2000 else ''),
+                   'Auto' + (f' (learned {learned:+d} Hz)' if abs(learned) <= 1000 else ''),
         'hotspot': ['DMR Duplex', 'MMDVM Terminal', 'DMR Simplex', 'MMDVM Hotspot'][sel >> 6],
     }
 

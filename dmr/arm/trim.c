@@ -44,6 +44,8 @@
 #define TRIM_NOPT  42
 #define TRIM_STEP  50
 #define TRIM_NONE  0x7FFF
+#define TRIM_MAX   1000     /* Auto stays inside what the menu offers by hand; a downlink further off is a mistuned
+                               station (or a wrong measurement), not our oscillator: about 2.3 ppm at 433 MHz */
 #define SEL_TRIM   0x3Fu
 #define SEL_SIMPLEX 0x80u
 #define SEL_TERM    0x40u
@@ -54,7 +56,7 @@ static void trim_read(trim_set_t *t)
 {
     SET_RD(TRIM_ADDR, 4, t);
     if ((uint8_t)~t->nsel != t->sel || (t->sel & SEL_TRIM) >= TRIM_NOPT) { t->sel = 0; t->learned = TRIM_NONE; }
-    if (t->learned != TRIM_NONE && (t->learned < -2000 || t->learned > 2000)) t->learned = TRIM_NONE;
+    if (t->learned != TRIM_NONE && (t->learned < -TRIM_MAX || t->learned > TRIM_MAX)) t->learned = TRIM_NONE;
 }
 static void trim_write(trim_set_t *t)
 {
@@ -75,7 +77,7 @@ void trim_poll(void)
     if (FOFS[0] != FOFS_MAGIC || FOFS[3] == fofs_seen) return;
     fofs_seen = FOFS[3];
     hz = (int32_t)FOFS[1];
-    if (hz < -2000 || hz > 2000) return;
+    if (hz < -TRIM_MAX || hz > TRIM_MAX) return;
     trim_read(&t);
     if (t.learned == TRIM_NONE || hz - t.learned >= 50 || t.learned - hz >= 50) {
         t.learned = (int16_t)hz;
