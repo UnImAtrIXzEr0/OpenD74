@@ -3,6 +3,19 @@
 Versions are shown on the radio in **Menu → Configuration → System → 991 Version**. Flash both images (DSP and ARM) when
 you update: see [Flash](README.md#flash).
 
+## V0.08b-f1 (2026-12-30, fork UnImAtrIXzEr0/opend74)
+
+V0.08b (upstream pull request 10) with fixes on the ARM side. The DSP image is V0.08b's, byte for byte. Tested on the
+computer only, not on a radio yet.
+
+### Fixed
+- **CAT:** a stray byte 0xE0 no longer swallows up to 255 characters of commands.
+- **Digital TX trim:** Auto accepts at most ±1000 Hz, as the menu does (before: ±2000 Hz).
+- **Developer commands** that write memory, press keys or delete files are no longer in the normal firmware. They worked
+  for every paired Bluetooth device. `make arm DEBUG_CAT=1` builds them.
+- **Installer:** says so when the radio did not confirm the last step, and what to do if it stays in programming mode.
+- **Host tests** build on Linux; `make check` runs them.
+
 ## V0.08b (2026-12-20)
 
 ### Added
